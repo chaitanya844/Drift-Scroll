@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
         TextView title = label(root, "A little scroll.\nRoom to read.", 34, INK, true);
         title.setPadding(0, dp(20), 0, dp(12));
         label(root, "Gentle, short swipes for PDFs and long pages.", 16, MUTED, false);
+        button(root, "Code typing for spacedesk", false).setOnClickListener(view -> startActivity(new Intent(this, TypingActivity.class)));
 
         LinearLayout access = card(root);
         permissionStatus = label(access, "01  Enable scrolling", 17, INK, true);

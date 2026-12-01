@@ -24,6 +24,24 @@ Some Android versions require allowing restricted settings for a sideloaded acce
 
 ## Build
 
+### Code typing through spacedesk (1.5)
+
+Open **Code typing for spacedesk** to choose a Python example or edit your own code. Configure session minutes (0 means unlimited), base character timing, base line pause, and optional repetition. Settings save immediately. Enable and select **Drift Code Typing** in Android keyboard settings, then activate spacedesk's keyboard input with an empty PC editor focused. Start, Pause/Resume, Stop, and keyboard switching are available in the typing panel. No PC companion is required. The app inserts code but does not run it, and cannot verify which Windows app has focus.
+
+**Varied rhythm** is on by default. Neighboring characters share changing burst speeds; word boundaries and operators receive small pauses; line pauses vary, with longer gaps around blank lines and indentation decreases. These are simple layout heuristics, not a model of a specific person's typing. Disable the option for fixed timing. All pauses count toward the session timer; manual Pause freezes the timer. Repetition appends another copy rather than replacing previous code.
+
+**Open text file (.txt)** opens a text-file picker. **Open any source file** accepts any plain-text extension, including `.py`, `.java`, `.c`, `.cpp`, `.js`, `.txt`, and `.md`. Android's file picker grants access to only the selected file; no broad storage permission is requested. Version 1.6 removes the fixed file-size cap; practical capacity depends on device memory because the preview is loaded in memory. UTF-8 and UTF-16 with a byte-order mark are supported. Version 1.7 also detects BOM-less UTF-16 source with a strong alternating zero-byte pattern; ambiguous encodings should be saved as UTF-8. Version 1.9 offers **Remove and import** for a small number of unsupported invisible control characters (such as U+0015). Cleanup requires confirmation and only affects the imported copy; review the preview before typing. NUL-containing, control-heavy, empty, or malformed files are rejected without replacing the current preview. Import copies the contents locally and remembers the preview; it does not modify or continuously reread the original. Line endings are normalized, tabs are preserved, and no final newline is added unless separating repeated copies. Unicode source requires direct-text compatibility mode and depends on the remote client. Review the filename, line count, and preview before starting. **Start from line** types the selected line through the end; repeating repeats that same portion.
+
+**Occasional typos + Backspace recovery** is optional and off by default. It occasionally substitutes an adjacent ASCII letter, waits briefly, sends Backspace, then types the intended character. It does not intentionally mistype punctuation, whitespace, digits, or Unicode. Pause/Stop attempts to remove any outstanding typo on the same input connection; if focus or the connection is lost, no correction is sent into a different input and the status asks you to check the final character. Disable editor autocomplete, snippets and automatic replacements when using recovery; remote delivery cannot guarantee what the PC editor ultimately inserts.
+
+The keyboard only sends to the Android spacedesk package. Use an English keyboard layout, inspect the connection-test sample first, and adjust PyCharm's completion/automatic brackets if needed. The optional indentation cleanup only applies after the app sends Enter, so use a new empty file. Character input can also use the compatibility setting if key events do not work with your spacedesk version.
+
+Timing validation: `./tools/verify-typing.ps1` checks varied and fixed pacing, block pauses, repeated programs, zero line pause, and large timing values. Actual editor behavior depends on spacedesk and PyCharm settings.
+
+Import validation also covers source decoding, tabs/Unicode/newlines, start-line bounds, file size and invalid inputs, and simulated typo/Backspace recovery with exact final text. Device-level file picker and editor behavior are left for user testing.
+
+## Building the Android app
+
 Open this folder in Android Studio with Android SDK 36, Build Tools 36.0.0, and JDK 17 or newer compatible with Gradle 9.1.0. Set `sdk.dir` in `local.properties` to your SDK directory. Run `gradlew.bat assembleDebug lintDebug` on Windows, or `./gradlew assembleDebug lintDebug` elsewhere. APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
 The delivered `DriftScroll-debug.apk` was built with the official SDK command-line tools using `tools/build-apk.ps1`, which compiles resources and Java, generates DEX, aligns the APK, and signs it with a local debug key. This provides a reproducible build without waiting for a full Gradle download. Run `./tools/build-apk.ps1 -SdkRoot /path/to/android-sdk` in PowerShell to rebuild it. This is a locally signed testing build, not a Play Store release.
