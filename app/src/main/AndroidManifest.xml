@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries><package android:name="ph.spacedesk.beta" /></queries>
     <application android:label="Drift Scroll" android:theme="@style/AppTheme" android:icon="@drawable/ic_launcher" android:allowBackup="false" android:supportsRtl="true">
+        <activity android:name=".ExcelActivity" android:exported="false" />
         <activity android:name=".TypingActivity" android:exported="false" />
         <service android:name=".CodeKeyboard" android:label="Drift Code Typing" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>

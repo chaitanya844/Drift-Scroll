@@ -69,3 +69,16 @@ Version 1.1 verification: 51,600 generated swipes and large-delay overflow check
 - Verify minimum/maximum delays and input errors; reopen the app during a session.
 
 API references: [AccessibilityService](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService), [AGP 9.0](https://developer.android.com/build/releases/agp-9-0-0-release-notes).
+
+## Excel values and scheduled typing (2.3)
+
+Open **Excel values for spacedesk**, import an XLSX workbook, choose a sheet, review the first 20 values, and tap **Use this sheet for typing**. Select only A1 in a blank desktop Excel sheet, outside cell editing mode, before starting the Drift typing panel through spacedesk.
+
+- Imports one sheet's text and numeric values at their original cell addresses. Formula, error, and blank cells are skipped. Formatting, charts, merged-cell recreation, and custom destination offsets are not supported. Dates use stored numbers.
+- Uses arrow navigation and Tab to commit values, accounting for Tab's horizontal move. Do not move the selection during typing or Pause. Use an ordinary blank sheet without merged cells, hidden rows/columns, or filtered ranges.
+- Supports UTF-8/UTF-16 workbook XML, Unicode values, and multiline cells. Unicode uses direct text delivery; line breaks use Alt+Enter. Actual delivery depends on spacedesk and requires device testing.
+- Relaxed pacing defaults to 160 ms per character with varied bursts, 250–650 ms per arrow, 1–3 second cell pauses, an extra 2–5 seconds on row changes, and optional 3–7 second breaks after 5–9 cells. Timing controls save immediately. The preset applies once when upgrading; subsequent custom adjustments are retained.
+- Optional letter typos are corrected with Backspace before committing the cell. The app cannot read back or verify desktop Excel contents.
+- **Schedule start** in the typing panel supports both code and Excel mode. Pick a device-local time and tap **Arm scheduled start**. A past time means tomorrow. The schedule runs once while the keyboard remains open, spacedesk input is connected, and the device remains unlocked. Stop, closing the keyboard, or locking the device cancels it. The chosen time is remembered, but an armed schedule is not restored after shutdown.
+
+Run ./tools/verify-excel.ps1 for workbook import, navigation, pacing, and scheduled-time checks. These are local logic tests; they do not verify remote Excel delivery. Version 2.3 retains versionCode 14, including the navigation fix and scheduled-start update.

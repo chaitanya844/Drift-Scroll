@@ -28,6 +28,7 @@ public class TypingActivity extends Activity {
     private int selected;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        getSharedPreferences("typing", MODE_PRIVATE).edit().putBoolean("excelMode", false).apply();
         prefs = getSharedPreferences("typing", MODE_PRIVATE);
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
