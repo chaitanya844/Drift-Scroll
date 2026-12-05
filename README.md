@@ -1,5 +1,7 @@
 # Drift Scroll
 
+Current release: **2.4** (versionCode 15). Includes Flow folder queues, DOCX typing, light/dark themes, contextual pacing, practice mode, and optional timed PC sleep.
+
 A small native Android app for hands-free PDF reading. Android 8.0 or newer.
 
 [Download the latest APK](https://github.com/chaitanya844/Drift-Scroll/releases/latest) · [Source code](https://github.com/chaitanya844/Drift-Scroll)
@@ -81,4 +83,58 @@ Open **Excel values for spacedesk**, import an XLSX workbook, choose a sheet, re
 - Optional letter typos are corrected with Backspace before committing the cell. The app cannot read back or verify desktop Excel contents.
 - **Schedule start** in the typing panel supports both code and Excel mode. Pick a device-local time and tap **Arm scheduled start**. A past time means tomorrow. The schedule runs once while the keyboard remains open, spacedesk input is connected, and the device remains unlocked. Stop, closing the keyboard, or locking the device cancels it. The chosen time is remembered, but an armed schedule is not restored after shutdown.
 
-Run ./tools/verify-excel.ps1 for workbook import, navigation, pacing, and scheduled-time checks. These are local logic tests; they do not verify remote Excel delivery. Version 2.3 retains versionCode 14, including the navigation fix and scheduled-start update.
+Run ./tools/verify-excel.ps1 for workbook import, navigation, pacing, and scheduled-time checks. These are local logic tests; they do not verify remote Excel delivery. Version 2.4 uses versionCode 15 and includes the navigation fix and scheduled-start update.
+
+## Flow mode and appearance update (2.4)
+
+Flow imports supported code/text files and every nonempty worksheet from XLSX files in the selected folder, in filename order. It previews skipped or unreadable files and freezes copied inputs when prepared. Subfolders and Word documents are excluded. Originals are never changed. Each task is entered once; repeating and standalone session duration are overridden. Existing per-mode character timing, pauses, compatibility settings, and optional typo recovery are reused.
+
+Prepare PyCharm and Excel as the two most recent desktop windows. Start in PyCharm if there is code, otherwise Excel. Flow uses Alt+Tab at completed line/cell boundaries after random 10–40 minute active-work blocks. Completed files can advance sooner. Each task retains its in-session position. Additional files/sheets pause for a new blank destination in the current application; tap Destination ready afterward. Flow does not create or save PC files automatically.
+
+After 40–60 minutes of active work, Flow finishes the current line/cell and pauses automatically for 5–8 minutes. It then resumes, with Resume now available. Manual pauses, automatic breaks, and destination setup do not consume work clocks. A due break takes precedence over a timed switch. Scheduled start in the typing panel works with Flow. Screen lock, input disconnection, or Stop ends the session; Stop does not retain progress for restart.
+
+Optional reviews every 3–7 active minutes send a few scroll-up steps followed by the same number down. Code uses Ctrl+Up/Down; Excel brackets arrows with Scroll Lock and requires Scroll Lock initially OFF. Excel reviews are gated until row 100 has been completed; code waits for at least 12 lines. These shortcuts are intended to leave the caret/active cell unchanged; keymaps, viewport boundaries, and remote delivery prevent guaranteeing exact visual restoration. Disable review if your setup does not forward these shortcuts correctly.
+
+The restrained green design now includes lighter sans-serif typography and a saved top-right light/dark toggle. Code previews remain monospace. The typing panel and floating scrolling controls use the selected palette.
+
+Validation: ./tools/verify-flow.ps1 covers clock ranges, review gating, and queue selection; existing Excel, typing and gesture checks remain available. APK compilation/signature verification passed. Light/dark home and Flow settings were inspected on the Lenovo tablet. Unattended switching, break/resume, and review scrolling into PC applications still require device testing; the app cannot verify remote focus or entered content.
+
+## Optional PC sleep at timer expiry
+
+Flow and Excel now expose session minutes (0 = unlimited); Code retains its session timer. Flow counts active time, excluding manual pause, automatic breaks, and destination setup. Its panel displays remaining active session time and precise switch/break countdowns.
+
+Each mode has its own **Sleep PC when timer ends** checkbox, off by default. Timer expiry stops input, attempts pending typo recovery, then shows **PC sleeping in 10 seconds** and **Cancel sleep**. Stop also cancels. A lost connection, locked device, closed keyboard, or failed correction cancels the request. If work finishes early with sleep enabled and a finite timer, the panel remains idle until expiry; otherwise normal completion stops the session.
+
+This optional Windows-only action sends Win+R, a fixed PowerShell command calling System.Windows.Forms.Application.SetSuspendState(Suspend, false, false), and Enter. No imported contents become commands. It depends on spacedesk forwarding Windows shortcuts and an English keyboard layout; Android cannot confirm the Run dialog or actual sleep. The command does not save files. Unlimited sessions never trigger sleep. The feature has not been tested by putting the user's PC to sleep.
+
+API: https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.application.setsuspendstate
+
+## Context-aware pacing update (2.4)
+
+Varied code typing now pauses before each line based on its length and simple complexity cues; repeated identical lines receive shorter preparation pauses. Excel adds reading time based on cell length, with quicker handling for numeric values. A shared per-task pacing state survives Flow switches and Excel cell changes: the first 80 characters ease in, then later character counts gradually slow the pace. Flow adds mild slowing in the five active minutes before a break. These are timing heuristics, not semantic understanding or real proofreading.
+
+Short checking pauses occur after groups of 4–8 lines/cells. Flow waits 0.9–2.5 seconds before switching and 1.8–4.2 seconds afterward; Pause, Stop, and timer expiry remain active throughout. Review distance varies between 2–7 steps, with matched up/down counts, varied step timing, and a reading pause. Excel reviews still wait until row 100. Code fixed-timing mode bypasses the new line/character timing additions. Actual remote behavior requires device testing.
+
+## Pace controls and practice update (2.4)
+
+The typing panel now has a saved 50–150% typing-speed slider. It adjusts pending and subsequent character/reading delays without changing session countdowns, scheduled starts, automatic break durations, app-switch intervals, review steps, navigation, or sleep countdowns. Correction timing remains unchanged. Fixed code timing still permits this explicit user speed adjustment.
+
+Automatic work patterns distinguish code punctuation, numeric cells, and prose. Repeated structures (same text with different digits) gradually reduce preparation pauses, with a bounded reduction. After automatic breaks or manual pauses of at least 30 seconds, the next 60 characters ease back into the existing rhythm. Per-task pacing survives Flow switching.
+
+**Practice typing pace** on the home screen runs local code, numeric-cell, and text-cell demonstrations using the timing engines. It never sends keyboard events to spacedesk or requests PC sleep. Cell navigation and typo recovery are not simulated. Leaving the practice screen stops its preview. The speed slider preference is shared with real typing.
+
+## Flow session styles (2.4)
+
+Flow settings now include Focused, Relaxed (default), and Careful moods. These adjust typing/reading pace and thinking pauses while retaining the configured speed slider and independent timers. Pace stays correlated within a work section and changes gradually at section boundaries.
+
+Finish-section switching is enabled by default and can be unticked. After the switch timer expires, Flow looks for a completed spreadsheet row or a heuristic code boundary (blank line, dedent, or closing brace). It allows 90 active seconds of grace, then switches at the next completed line/cell; finishing a very long entry can exceed this grace. Final session expiry, Stop, corrections, and manual pause retain priority. This is not a language parser.
+
+After app switches, a settling pause scales with the upcoming value/line. Additional brief thinking pauses occur at safe boundaries. Review distances never repeat back-to-back; intervals vary by mood. Existing long automatic breaks, row-100 Excel review gating, and keyboard-based review remain. Touch review is still a proposed feature, not implemented.
+
+## DOCX tasks in Flow (2.4)
+
+Flow now imports .docx document-body text automatically from the selected folder. Paragraphs, blank paragraphs, explicit line breaks, tabs, Unicode text and table-cell text are extracted. Table layout, formatting, images, headers/footers, list numbering and legacy .doc files are not reproduced. Deleted tracked text is excluded; inserted text is retained. Encrypted or unsupported documents are reported as skipped.
+
+DOCX tasks type into Word using direct-text delivery, existing code timing/typo settings, and no code indentation cleanup. Review scrolling is disabled for Word to avoid caret movement. Each additional document pauses for a new blank Word destination; PC documents are not saved automatically.
+
+Queues containing DOCX require pinned taskbar slots 1 = PyCharm, 2 = Excel, 3 = Word, one window per app. Flow selects these via Win+1/2/3; other queues retain Alt+Tab. Start in PyCharm if code tasks exist, otherwise Word if DOCX tasks exist, otherwise Excel. Re-select and prepare the folder to include newly added DOCX files. The three-app queue rotates without starving Word tasks. Shortcut delivery and Word typing remain dependent on spacedesk and require manual testing.

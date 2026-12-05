@@ -46,13 +46,16 @@ public class MainActivity extends Activity {
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
-        setContentView(scroll);
+        setContentView(scroll); DriftTheme.header(this,root);
         label(root, "DRIFT  /  READING COMPANION", 12, GREEN, true);
         TextView title = label(root, "A little scroll.\nRoom to read.", 34, INK, true);
         title.setPadding(0, dp(20), 0, dp(12));
         label(root, "Gentle, short swipes for PDFs and long pages.", 16, MUTED, false);
+        button(root, "Flow mode", false).setOnClickListener(view -> startActivity(new Intent(this, FlowActivity.class)));
         button(root, "Excel values for spacedesk", false).setOnClickListener(view -> startActivity(new Intent(this, ExcelActivity.class)));
         button(root, "Code typing for spacedesk", false).setOnClickListener(view -> startActivity(new Intent(this, TypingActivity.class)));
+
+        button(root, "Practice typing pace", false).setOnClickListener(view -> startActivity(new Intent(this, PracticeActivity.class)));
 
         LinearLayout access = card(root);
         permissionStatus = label(access, "01  Enable scrolling", 17, INK, true);
@@ -135,7 +138,7 @@ public class MainActivity extends Activity {
         minimum.setEnabled(!running); maximum.setEnabled(!running); duration.setEnabled(!running);
     }
 
-    @Override protected void onResume() { super.onResume(); handler.post(refresh); }
+    @Override protected void onResume() { super.onResume(); DriftTheme.refresh(this); handler.post(refresh); }
     @Override protected void onPause() {
         handler.removeCallbacks(refresh);
         if (ScrollService.instance != null) ScrollService.instance.setOwnAppVisible(false);
@@ -160,7 +163,7 @@ public class MainActivity extends Activity {
         parent.addView(view, new LinearLayout.LayoutParams(-1, -2)); return view;
     }
     private Button button(LinearLayout parent, String title, boolean primary) {
-        Button view = new Button(this); view.setText(title); view.setAllCaps(false); view.setTextSize(16);
+        Button view = new Button(this); view.setTag(primary?"primary":null); view.setText(title); view.setAllCaps(false); view.setTextSize(16);
         view.setTextColor(primary ? Color.WHITE : GREEN);
         GradientDrawable bg = new GradientDrawable(); bg.setColor(primary ? GREEN : Color.rgb(233, 242, 235)); bg.setCornerRadius(dp(14)); view.setBackground(bg);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(54)); params.topMargin = dp(12); parent.addView(view, params); return view;

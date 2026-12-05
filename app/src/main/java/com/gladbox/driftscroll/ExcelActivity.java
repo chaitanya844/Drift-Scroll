@@ -8,6 +8,7 @@ import java.io.*;
 import java.util.*;
 
 public class ExcelActivity extends Activity {
+    @Override protected void onResume(){super.onResume();DriftTheme.refresh(this);}
     private LinearLayout root;
     private Spinner sheets;
     private TextView preview;
@@ -15,9 +16,9 @@ public class ExcelActivity extends Activity {
     private final Map<String,EditText> timingFields=new HashMap<>();
     private android.content.SharedPreferences prefs;
     public void onCreate(Bundle state) {
-        super.onCreate(state); prefs=getSharedPreferences("excel",MODE_PRIVATE);
+        super.onCreate(state); getSharedPreferences("typing",MODE_PRIVATE).edit().putBoolean("flowMode",false).apply(); prefs=getSharedPreferences("excel",MODE_PRIVATE);
         applyRelaxedDefaults(prefs);
-        ScrollView scroll=new ScrollView(this); root=new LinearLayout(this); root.setOrientation(1); root.setPadding(24,24,24,24); scroll.addView(root); setContentView(scroll);
+        ScrollView scroll=new ScrollView(this); root=new LinearLayout(this); root.setOrientation(1); root.setPadding(24,24,24,24); scroll.addView(root); setContentView(scroll); DriftTheme.header(this,root);
         label("Excel values through spacedesk");
         label("Use a blank destination sheet and select only A1 (not editing a cell) before Start. Navigation uses arrow keys; do not move the selection during typing or Pause. Source cell addresses are preserved (A1 maps to A1). Formula, blank and error cells are skipped. Dates use their stored numbers; formatting is not copied. Existing destination values at populated addresses will be replaced.");
         button("Open .xlsx workbook",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),51));
@@ -27,6 +28,10 @@ public class ExcelActivity extends Activity {
             public void onNothingSelected(android.widget.AdapterView<?> p){}
             public void onItemSelected(android.widget.AdapterView<?> p,android.view.View v,int n,long id){showSheet();}
         });
+        field("Session minutes · 0 = unlimited","minutes","0");
+        CheckBox sleep=new CheckBox(this);sleep.setText("Sleep PC when timer ends (10-second cancel countdown)");sleep.setChecked(prefs.getBoolean("sleepOnTimer",false));root.addView(sleep);
+        sleep.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("sleepOnTimer",on).apply());
+        label("Windows only: sends Win+R and a fixed PowerShell sleep request through spacedesk. Keep an English keyboard layout. Sleep is not verified; unlimited sessions never trigger it.");
         field("Base milliseconds per character","charMillis","160");
         field("Base pause between cells (seconds)","lineSeconds","2");
         field("Base milliseconds per arrow movement","navigationMillis","450");
@@ -40,7 +45,7 @@ public class ExcelActivity extends Activity {
             timingFields.get("rowSeconds").setText("3");
             breaks.setChecked(true);
         });
-        label("Relaxed: arrows 250-650 ms, cell pauses 1-3 seconds, extra row pauses 2-5 seconds. Character bursts and pauses vary around your typing speed.");
+        label("Relaxed: arrows 250-650 ms, cell pauses 1-3 seconds, extra row pauses 2-5 seconds. Long text gets more reading time than short numbers. Character bursts vary around your speed, with gradual pacing and occasional checking pauses.");
         CheckBox typo=new CheckBox(this); typo.setText("Occasional letter typos with Backspace recovery"); typo.setChecked(prefs.getBoolean("mistakes",false)); root.addView(typo); typo.setOnCheckedChangeListener((v,b)->prefs.edit().putBoolean("mistakes",b).apply());
         button("Use this sheet for typing",()->{
             try {

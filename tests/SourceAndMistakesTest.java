@@ -28,6 +28,11 @@ public class SourceAndMistakesTest {
         SourceText.ImportResult cleaned = SourceText.readForImport(new ByteArrayInputStream(damaged.getBytes(StandardCharsets.UTF_8)));
         check(cleaned.removed() == 1, "Control count");
         check(cleaned.text().equals(damaged.replace("\u0015", "").replace("\r\n", "\n")), "Cleanup changed other source characters");
+        check(SourceText.normalize(cleaned.text()).equals(cleaned.text()), "Cleaned Flow input rejected at session start");
+        String legacyControl = "# cafe\u00e9\r\n\tprint('hello')\u0015\r\n";
+        SourceText.ImportResult legacyCleaned = SourceText.readForImport(new ByteArrayInputStream(legacyControl.getBytes(java.nio.charset.Charset.forName("windows-1252"))));
+        check(legacyCleaned.removed() == 1 && legacyCleaned.guessed(), "Legacy cleanup metadata");
+        check(legacyCleaned.text().equals(legacyControl.replace("\u0015", "").replace("\r\n", "\n")), "Legacy cleanup altered printable text or whitespace");
         for (String binary : new String[] {"text\0data", "a\u0001\u0002\u0003b"}) {
             boolean failed = false;
             try { SourceText.readForImport(new ByteArrayInputStream(binary.getBytes(StandardCharsets.UTF_8))); }
@@ -41,7 +46,13 @@ public class SourceAndMistakesTest {
             try { SourceText.fromLine("a\nb\nc\n", line); } catch (IllegalArgumentException e) { failed = true; }
             check(failed, "Invalid start line accepted");
         }
-        rejected(new byte[0]); rejected(new byte[] {0, 1, 2}); rejected(new byte[] {(byte) 0xc3, 0x28});
+        rejected(new byte[0]); rejected(new byte[] {0, 1, 2});
+        String legacy = "print('caf\u00e9') # \u201cquotes\u201d \u20ac\n";
+        SourceText.ImportResult imported = SourceText.readForImport(new ByteArrayInputStream(legacy.getBytes(java.nio.charset.Charset.forName("windows-1252"))));
+        check(imported.text().equals(legacy) && imported.guessed() && imported.removed() == 0, "Legacy text fallback changed characters");
+        check(read("caf\u00e9".getBytes(StandardCharsets.ISO_8859_1)).equals("caf\u00e9"), "Latin-1 printable text");
+        rejected(new byte[] {(byte)0xef, (byte)0xbb, (byte)0xbf, (byte)0xc3, 0x28});
+        rejected(new byte[] {(byte)0x81});
         rejected(new byte[] {(byte) 0xff, (byte) 0xfe, 65});
         rejected(new byte[] {65, 0, 66, 0, 67});
         rejected(new byte[] {65, 0, 1, 0, 66, 0});

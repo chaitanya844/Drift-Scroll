@@ -19,6 +19,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 
 public class TypingActivity extends Activity {
+    @Override protected void onResume(){super.onResume();DriftTheme.refresh(this);}
     private SharedPreferences prefs;
     private EditText preview;
     private EditText startLine;
@@ -27,7 +28,7 @@ public class TypingActivity extends Activity {
     private int importGeneration;
     private int selected;
     @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
+        super.onCreate(state); getSharedPreferences("typing",MODE_PRIVATE).edit().putBoolean("flowMode",false).apply();
         getSharedPreferences("typing", MODE_PRIVATE).edit().putBoolean("excelMode", false).apply();
         prefs = getSharedPreferences("typing", MODE_PRIVATE);
         ScrollView scroll = new ScrollView(this);
@@ -39,14 +40,14 @@ public class TypingActivity extends Activity {
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
-        setContentView(scroll);
+        setContentView(scroll); DriftTheme.header(this,root);
         text(root, "Code typing · spacedesk", 26);
         text(root, "Choose a source file or a sample. Then connect spacedesk, focus an empty file in your PC editor, activate spacedesk's keyboard input and select Drift Code Typing. Press Start in its typing panel.", 15);
         text(root, "Only spacedesk receives typing. The panel cannot see which Windows app is focused, so keep the caret in your editor. Code is inserted, never run.", 14);
         button(root, "Open text file (.txt)", () -> openFile("text/plain"));
         button(root, "Open any source file (.py, .java, .c, .txt, …)", () -> openFile("*/*"));
         sourceLabel = new TextView(this); sourceLabel.setTextSize(14); root.addView(sourceLabel);
-        text(root, "Any plain-text source extension · UTF-8 or UTF-16 (BOM-less detection supported). No fixed file-size cap; large files depend on available device memory. Imported text is copied into the preview; the original file stays untouched.", 13);
+        text(root, "Any plain-text source extension · Automatic UTF-8/UTF-16 detection, plus Windows-1252 / Western ANSI fallback. Review legacy text before typing. No fixed file-size cap; large files depend on available device memory. Imported text is copied into the preview; the original file stays untouched.", 13);
         samples = new Spinner(this);
         samples.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, CodeSamples.NAMES));
         selected = Math.max(0, Math.min(CodeSamples.NAMES.length - 1, prefs.getInt("sample", 0)));
@@ -75,10 +76,12 @@ public class TypingActivity extends Activity {
         });
         startLine = number(root, "Start from line · first line = 1", "startLine", "1");
         number(root, "Session minutes · 0 = unlimited", "minutes", "10");
+        check(root, "Sleep PC when timer ends (10-second cancel countdown)", "sleepOnTimer", false);
+        text(root, "Windows only: sends Win+R and a fixed PowerShell sleep request through spacedesk. Keep an English keyboard layout. Sleep is not verified; unlimited sessions never trigger it.", 13);
         number(root, "Base pause between lines · seconds", "lineSeconds", "2");
         number(root, "Base time between characters · milliseconds", "charMillis", "80");
         check(root, "Varied rhythm · bursts and pauses around code blocks", "varied", true);
-        text(root, "Varied rhythm changes word and line pacing and adds longer pauses around code blocks. Switch it off for fixed timing. The session timer includes these pauses.", 14);
+        text(root, "Varied rhythm includes reading pauses before lines, longer pauses for complex blocks, gradual pacing, and occasional checking pauses. Switch it off for fixed timing. The session timer includes these pauses.", 14);
         check(root, "Occasional typos + Backspace recovery", "mistakes", false);
         text(root, "Only letters are mistyped, then corrected before continuing. Pause/Stop attempts to remove an outstanding typo. If the connection drops, check the final character. Disable editor autocomplete for reliable recovery.", 13);
         check(root, "Repeat the code until the timer ends or I stop", "repeat", false);
@@ -126,7 +129,7 @@ public class TypingActivity extends Activity {
                 }
                 final SourceText.ImportResult imported;
                 try (java.io.InputStream input = getContentResolver().openInputStream(uri)) { imported = SourceText.readForImport(input); }
-                final String filename = name;
+                final String filename = name + " · " + imported.encoding() + (imported.guessed() ? " (assumed; review preview)" : "");
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed() || token != importGeneration) return;
                     refreshSource();

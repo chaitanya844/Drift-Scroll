@@ -179,11 +179,11 @@ public class ScrollService extends AccessibilityService {
     private Button controlButton(String title) {
         Button button = new Button(this);
         button.setText(title);
-        button.setTextColor(Color.WHITE);
+        button.setTextColor(DriftTheme.ink(this));
         button.setTextSize(14);
         button.setAllCaps(false);
         GradientDrawable background = new GradientDrawable();
-        background.setColor(Color.rgb(31, 65, 55));
+        background.setColor(DriftTheme.surface(this));
         background.setCornerRadius(dp(24));
         button.setBackground(background);
         button.setPadding(dp(14), dp(8), dp(14), dp(8));

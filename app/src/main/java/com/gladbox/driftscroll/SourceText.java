@@ -8,31 +8,33 @@ import java.nio.charset.*;
 public final class SourceText {
     private SourceText() { }
     public static String read(InputStream input) throws IOException {
-        return normalize(decode(input));
+        return normalize(decode(input).text());
     }
-    public record ImportResult(String text, int removed) { }
+    public record ImportResult(String text, int removed, String encoding, boolean guessed) { }
+    private record Decoded(String text, String encoding, boolean guessed) { }
     public static ImportResult readForImport(InputStream input) throws IOException {
-        String text = decode(input);
+        Decoded decoded = decode(input);
+        String text = decoded.text();
         int controls = 0;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            if (c == 0) throw new IOException("The file contains NUL characters. Save it as plain UTF-8 text before importing.");
+            if (c == 0) throw new IOException("The file contains NUL characters. Choose a plain-text source file instead.");
             if (unsupported(c) && c != '\r') controls++;
         }
         if (controls > Math.max(2, text.length() / 100))
-            throw new IOException("Too many control characters for a source file. Save it as plain UTF-8 text before importing.");
-        if (controls == 0) return new ImportResult(normalize(text), 0);
+            throw new IOException("Too many control characters for a source file. Choose a plain-text source file instead.");
+        if (controls == 0) return new ImportResult(normalize(text), 0, decoded.encoding(), decoded.guessed());
         StringBuilder cleaned = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (!unsupported(c) || c == '\r') cleaned.append(c);
         }
-        return new ImportResult(normalize(cleaned.toString()), controls);
+        return new ImportResult(normalize(cleaned.toString()), controls, decoded.encoding(), decoded.guessed());
     }
     private static boolean unsupported(char c) {
-        return (c < 32 && c != '\n' && c != '\t') || c == 127;
+        return (c < 32 && c != '\n' && c != '\t') || (c >= 127 && c <= 159);
     }
-    private static String decode(InputStream input) throws IOException {
+    private static Decoded decode(InputStream input) throws IOException {
         if (input == null) throw new IOException("This file provider could not open the file.");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
@@ -63,8 +65,21 @@ public final class SourceText {
         try {
             String text = charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes, offset, bytes.length - offset)).toString();
-            return text;
-        } catch (CharacterCodingException e) { throw new IOException("The file's text encoding could not be read. Save it as UTF-8 in your editor and select it again."); }
+            return new Decoded(text, charset.name(), false);
+        } catch (CharacterCodingException e) {
+            // Only unmarked files may use a legacy fallback. A malformed explicit
+            // Unicode encoding must never silently become unrelated text.
+            if (offset != 0 || !charset.equals(StandardCharsets.UTF_8))
+                throw new IOException("This file has incomplete or invalid Unicode data. Check the original text file.");
+            try {
+                Charset legacy = Charset.forName("windows-1252");
+                String text = legacy.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+                return new Decoded(text, "Windows-1252 (legacy Western text)", true);
+            } catch (CharacterCodingException invalid) {
+                throw new IOException("Could not decode this text file automatically. Its encoding may be unsupported or the file may be damaged.");
+            }
+        }
     }
     public static String normalize(String text) {
         if (text.startsWith("\ufeff")) text = text.substring(1);
@@ -75,7 +90,7 @@ public final class SourceText {
             char c = text.charAt(i);
             if (unsupported(c))
                 throw new IllegalArgumentException(String.format(java.util.Locale.ROOT,
-                        "Unsupported control character U+%04X on line %d. Save the source as UTF-8 text in your editor and select it again.", (int) c, line));
+                        "Unsupported control character U+%04X on line %d. Remove the control character in your editor, or use the import cleanup option.", (int) c, line));
             if (c == '\n') line++;
         }
         return text;
