@@ -13,6 +13,7 @@ public class ExcelActivity extends Activity {
     private Spinner sheets;
     private TextView preview;
     private ExcelBook book;
+    private int importGeneration;
     private final Map<String,EditText> timingFields=new HashMap<>();
     private android.content.SharedPreferences prefs;
     public void onCreate(Bundle state) {
@@ -77,7 +78,7 @@ public class ExcelActivity extends Activity {
         });
     }
     private void showSheet(){
-        if(book==null)return;List<ExcelBook.Cell> cells=book.sheets.get(sheets.getSelectedItem().toString());
+        if(book==null||sheets.getSelectedItem()==null)return;List<ExcelBook.Cell> cells=book.sheets.get(sheets.getSelectedItem().toString());
         StringBuilder s=new StringBuilder(cells.size()+" values\n");
         for(int i=0;i<Math.min(20,cells.size());i++)s.append(cells.get(i).address()).append(": ").append(cells.get(i).value()).append("\n");
         preview.setText(s);
@@ -85,7 +86,9 @@ public class ExcelActivity extends Activity {
     private void error(Exception e){new AlertDialog.Builder(this).setMessage(e.getMessage()==null?"Could not load workbook":e.getMessage()).setPositiveButton("OK",null).show();}
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(request!=51||result!=RESULT_OK||data==null)return;
-        preview.setText("Reading workbook…");
+        int token=++importGeneration;
+        book=null;sheets.setAdapter(null);
+        preview.setText("Checking workbook…");
         new Thread(()->{
             File file=null;
             try{
@@ -94,8 +97,8 @@ public class ExcelActivity extends Activity {
                     byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
                 }
                 ExcelBook loaded=ExcelBook.read(file);
-                runOnUiThread(()->{if(isDestroyed())return;book=loaded;sheets.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new ArrayList<>(book.sheets.keySet())));});
-            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed())error(e);});}
+                runOnUiThread(()->{if(isDestroyed()||token!=importGeneration)return;book=loaded;sheets.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new ArrayList<>(book.sheets.keySet())));});
+            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&token==importGeneration){preview.setText("Workbook not imported. Choose a valid .xlsx file.");error(e);}});}
             finally{if(file!=null)file.delete();}
         }).start();
     }

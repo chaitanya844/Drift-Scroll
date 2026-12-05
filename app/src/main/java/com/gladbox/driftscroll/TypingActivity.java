@@ -86,7 +86,7 @@ public class TypingActivity extends Activity {
         text(root, "Only letters are mistyped, then corrected before continuing. Pause/Stop attempts to remove an outstanding typo. If the connection drops, check the final character. Disable editor autocomplete for reliable recovery.", 13);
         check(root, "Repeat the code until the timer ends or I stop", "repeat", false);
         check(root, "Clear automatic indentation on each new line (editor dependent)", "indent", true);
-        check(root, "Send text directly instead of key events (compatibility option)", "commit", false);
+        check(root, "Prefer direct text (automatic for Unicode)", "commit", false);
         text(root, "For PyCharm: start on an empty line, use an English keyboard layout, and turn off automatic completion / paired quotes and brackets if they interfere. Repeating appends another copy. Timing includes both typing and line pauses.", 14);
         button(root, "Enable Drift typing keyboard", () -> new AlertDialog.Builder(this)
                 .setTitle("Enable the typing panel")
@@ -129,7 +129,7 @@ public class TypingActivity extends Activity {
                 }
                 final SourceText.ImportResult imported;
                 try (java.io.InputStream input = getContentResolver().openInputStream(uri)) { imported = SourceText.readForImport(input); }
-                final String filename = name + " · " + imported.encoding() + (imported.guessed() ? " (assumed; review preview)" : "");
+                final String filename = name + (ImportCompatibility.needsDirectText(imported.text()) ? " (Unicode direct text automatic)" : "") + " · " + imported.encoding() + (imported.guessed() ? " (assumed; review preview)" : "");
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed() || token != importGeneration) return;
                     refreshSource();

@@ -43,6 +43,7 @@ public final class SourceText {
             output.write(buffer, 0, count);
         }
         byte[] bytes = output.toByteArray();
+        ImportCompatibility.requireText(bytes);
         Charset charset = StandardCharsets.UTF_8;
         int offset = 0;
         if (bytes.length >= 3 && bytes[0] == (byte) 0xef && bytes[1] == (byte) 0xbb && bytes[2] == (byte) 0xbf) offset = 3;

@@ -39,7 +39,7 @@ public final class ExcelBook {
                 .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
         if (content.startsWith("\ufeff")) content = content.substring(1);
         if (content.indexOf('\0') >= 0 || content.contains("<!DOCTYPE") || content.contains("<!ENTITY"))
-            throw new IOException("Workbook XML contains unsupported declarations or encoding. Save a new .xlsx copy in Excel.");
+            throw new IOException("Office XML contains unsupported declarations or encoding. Save a fresh unencrypted copy in Office.");
         return content;
     }
     private static String value(Element e, String tag) {
@@ -48,7 +48,7 @@ public final class ExcelBook {
     }
     public static ExcelBook read(File file) throws Exception {
         ExcelBook book = new ExcelBook();
-        try (ZipFile zip = new ZipFile(file)) {
+        try (ZipFile zip = ImportCompatibility.openOffice(file, false)) {
             List<String> strings = new ArrayList<>();
             if (zip.getEntry("xl/sharedStrings.xml") != null) {
                 NodeList nodes = xml(zip,"xl/sharedStrings.xml").getElementsByTagNameNS("*","si");
@@ -65,13 +65,17 @@ public final class ExcelBook {
                 Element r=(Element)rels.item(i);
                 if ("External".equals(r.getAttribute("TargetMode"))) continue;
                 String target=r.getAttribute("Target");
-                paths.put(r.getAttribute("Id"),target.startsWith("/")?target.substring(1):"xl/"+target);
+                String resolved=java.net.URI.create("xl/workbook.xml").resolve(target).normalize().getPath();
+                if(resolved.startsWith("/"))resolved=resolved.substring(1);
+                if(!resolved.startsWith("xl/") || resolved.contains(".."))throw new IOException("Invalid workbook relationship. Save a fresh .xlsx copy.");
+                paths.put(r.getAttribute("Id"),resolved);
             }
             NodeList sheets=xml(zip,"xl/workbook.xml").getElementsByTagNameNS("*","sheet");
             for(int i=0;i<sheets.getLength();i++) {
                 Element sheet=(Element)sheets.item(i);
                 String path=paths.get(sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id"));
-                if(path==null || !path.endsWith(".xml")) continue;
+                if(path==null)path=paths.get(sheet.getAttributeNS("http://purl.oclc.org/ooxml/officeDocument/relationships","id"));
+                if(path==null || !path.endsWith(".xml")) throw new IOException("Unsupported sheet relationship: "+sheet.getAttribute("name"));
                 List<Cell> cells=new ArrayList<>();
                 NodeList nodes=xml(zip,path).getElementsByTagNameNS("*","c");
                 for(int j=0;j<nodes.getLength();j++) {
@@ -79,7 +83,11 @@ public final class ExcelBook {
                     if(c.getElementsByTagNameNS("*","f").getLength()>0) continue;
                     String type=c.getAttribute("t"), address=c.getAttribute("r"), v=value(c,"v");
                     boolean text=type.equals("s") || type.equals("inlineStr") || type.equals("str");
-                    if(type.equals("s")) v=strings.get(Integer.parseInt(v));
+                    if(type.equals("s")) {
+                        int index;try{index=Integer.parseInt(v);}catch(NumberFormatException e){throw new IOException("Invalid shared text reference at "+address);}
+                        if(index<0||index>=strings.size())throw new IOException("Missing shared text at "+address+". Save a fresh .xlsx copy.");
+                        v=strings.get(index);
+                    }
                     else if(type.equals("inlineStr")) {
                         NodeList parts=c.getElementsByTagNameNS("*","t"); StringBuilder s=new StringBuilder();
                         for(int k=0;k<parts.getLength();k++) s.append(parts.item(k).getTextContent());
@@ -88,7 +96,9 @@ public final class ExcelBook {
                     else if(type.equals("e")) continue;
                     if(!v.isEmpty()) {
                         if(!text && !type.equals("b") && !v.matches("[-+]?[0-9]+(\\.[0-9]*)?([Ee][-+]?[0-9]+)?")) throw new IOException("Unsupported value at "+address);
-                        if(!address.matches("[A-Z]{1,3}[1-9][0-9]*")) throw new IOException("Invalid cell address");
+                        if(!address.matches("[A-Z]{1,3}[1-9][0-9]{0,6}")) throw new IOException("Invalid cell address: "+address);
+                        int column=0,k=0;while(k<address.length()&&Character.isLetter(address.charAt(k)))column=column*26+address.charAt(k++)-'A'+1;
+                        if(column>16384 || Integer.parseInt(address.substring(k))>1048576)throw new IOException("Cell outside Excel limits: "+address);
                         v = v.replace("\r\n", "\n").replace('\r', '\n');
                         for(char ch:v.toCharArray()) if((ch<32 && ch!='\n' && ch!='\t') || ch==127) throw new IOException("Cell "+address+" contains an unsupported control character.");
                         cells.add(new Cell(address,v,text));
@@ -97,6 +107,7 @@ public final class ExcelBook {
                 book.sheets.put(sheet.getAttribute("name"), cells);
             }
         }
+        if(book.sheets.isEmpty())throw new IOException("This workbook has no supported worksheets.");
         return book;
     }
 }

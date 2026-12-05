@@ -84,7 +84,7 @@ public class CodeKeyboard extends InputMethodService {
     private boolean pacePending;
     private int liveSpeed=100;
     private int preparedLinePosition=-1;
-    private boolean documentMode,flowDocumentUsed,flowPinned;
+    private boolean documentMode,flowDocumentUsed;
     private boolean flowMode, flowBoundary, flowWaiting, flowSwitching, flowCodeUsed, flowExcelUsed;
     private FlowClock flowClock;
     private FlowStyle flowStyle;
@@ -92,7 +92,11 @@ public class CodeKeyboard extends InputMethodService {
     private boolean finishSection;
     private long flowLastTick, flowRestEnd;
     private int flowIndex, flowReviewStep=-1, flowReviewCount, flowCompletedRow;
-    private Button flowAction;
+    private Button flowAction, switchNow;
+    private AltTabOrder altTabOrder;
+    private int switchTabsRemaining;
+    private int switchPhase, heldSwitchModifier, heldSwitchKey;
+    private InputConnection switchConnection;
     private java.util.ArrayList<FlowTask> flowTasks;
     private static final class FlowTask {
         String name; boolean excel, document, done, initialized;
@@ -128,8 +132,7 @@ public class CodeKeyboard extends InputMethodService {
             int delay=Integer.parseInt(prefs.getString("lineSeconds","2"));
             if(speed<20||delay<0)throw new IllegalArgumentException("Check code/Excel typing timing settings.");
             String code=t.excel?"Excel":SourceText.normalize(item.getString("code"));
-            boolean commit=t.document||(!t.excel&&cp.getBoolean("commit",false));
-            if(!t.excel&&!commit)for(char c:code.toCharArray())if(c>126)throw new IllegalArgumentException(t.name+": enable code direct-text compatibility for Unicode.");
+            boolean commit=t.document||(!t.excel&&(cp.getBoolean("commit",false)||ImportCompatibility.needsDirectText(code)));
             t.config=new Config(code,0,delay,speed,false,!t.excel&&!t.document&&cp.getBoolean("indent",true),commit,t.excel||cp.getBoolean("varied",true),prefs.getBoolean("mistakes",false),1);
             t.rhythm=new TypingRhythm(code,speed,delay,t.config.varied,new java.util.Random());
             t.mistakes=new TypingMistakes(new java.util.Random());
@@ -141,12 +144,14 @@ public class CodeKeyboard extends InputMethodService {
             flowTasks.add(t);
         }
         if(flowTasks.isEmpty())throw new IllegalArgumentException("Flow has no supported tasks.");
-        flowPinned=false;flowDocumentUsed=false;
-        for(FlowTask t:flowTasks)if(t.document)flowPinned=true;
+        flowDocumentUsed=false;
         flowIndex=0;
         for(int i=0;i<flowTasks.size();i++)if(flowTasks.get(i).document){flowIndex=i;break;}
         for(int i=0;i<flowTasks.size();i++)if(!flowTasks.get(i).excel&&!flowTasks.get(i).document){flowIndex=i;break;}
+        flowTasks.sort((a,b)->Integer.compare(a.mode(),b.mode()));
+        flowIndex=0;
         pendingFlowSwitch=-1;flowCodeUsed=false;flowExcelUsed=false;flowWaiting=false;flowSwitching=false;flowRestEnd=0;flowReviewStep=-1;
+        altTabOrder=new AltTabOrder(flowTasks.get(flowIndex).mode());
         loadFlowTask(flowIndex);
         flowLastTick=SystemClock.elapsedRealtime();flowBoundary=true;
     }
@@ -186,9 +191,44 @@ public class CodeKeyboard extends InputMethodService {
     private void performFlowSwitch(){
         int next=pendingFlowSwitch;pendingFlowSwitch=-1;
         boolean change=flowTasks.get(next).mode()!=flowTasks.get(flowIndex).mode();
-        if(change&&!(flowPinned?modifiedKey(getCurrentInputConnection(),KeyEvent.KEYCODE_META_LEFT,KeyEvent.KEYCODE_1+flowTasks.get(next).mode(),KeyEvent.META_META_ON):modifiedKey(getCurrentInputConnection(),KeyEvent.KEYCODE_ALT_LEFT,KeyEvent.KEYCODE_TAB,KeyEvent.META_ALT_ON))){stop("App switch failed; check PC focus.");return;}
-        loadFlowTask(next);flowClock.switched();switchGraceUsed=0;flowClock.reviewLeft=flowStyle.reviewInterval();
+        if(change){
+            InputConnection c=getCurrentInputConnection();
+            int meta=KeyEvent.META_ALT_ON|KeyEvent.META_ALT_LEFT_ON;
+            if(switchPhase==0){
+                switchTabsRemaining=altTabOrder.tabs(flowTasks.get(next).mode());
+                switchConnection=c;heldSwitchModifier=KeyEvent.KEYCODE_ALT_LEFT;
+                if(!keyDown(c,heldSwitchModifier,meta)){stop("Alt rejected; check PC focus");return;}
+                switchPhase=1;pendingFlowSwitch=next;schedule(180);return;
+            }
+            if(c!=switchConnection){stop("App switch interrupted: connection changed");return;}
+            if(switchPhase==1){
+                heldSwitchKey=KeyEvent.KEYCODE_TAB;
+                if(!keyDown(c,heldSwitchKey,meta)){stop("Tab rejected");return;}
+                switchPhase=2;pendingFlowSwitch=next;schedule(120);return;
+            }
+            if(!keyUp(c,heldSwitchKey)){stop("Tab release rejected");return;}
+            heldSwitchKey=0;switchTabsRemaining--;
+            if(switchTabsRemaining>0){switchPhase=1;pendingFlowSwitch=next;schedule(180);return;}
+            if(!releaseSwitchKeys()){stop("Alt release rejected; check PC focus");return;}
+            altTabOrder.selected(flowTasks.get(next).mode());
+        }
+        completeFlowSwitch(next,change);
+    }
+    private void completeFlowSwitch(int next,boolean change){
+        loadFlowTask(next);
+        flowClock.switched();switchGraceUsed=0;flowClock.reviewLeft=flowStyle.reviewInterval();
         flowSwitching=true;schedule(readingPace.afterSwitch()+flowStyle.reorient(flowUpcoming()));updatePanel();
+    }
+    private boolean releaseSwitchKeys(){
+        boolean ok=true;
+        try{
+            if(switchConnection!=null && switchConnection==getCurrentInputConnection()){
+                if(heldSwitchKey!=0)ok=keyUp(switchConnection,heldSwitchKey);
+                if(heldSwitchModifier!=0)ok=keyUp(switchConnection,heldSwitchModifier)&&ok;
+            }else if(heldSwitchModifier!=0)ok=false;
+        }catch(RuntimeException e){ok=false;}
+        finally{heldSwitchKey=0;heldSwitchModifier=0;switchPhase=0;switchConnection=null;}
+        return ok;
     }
     private void finishFlowTask(){flowBoundary=true;flowNextTask(true);}
     private void flowAdvanceClock(){
@@ -376,10 +416,8 @@ public class CodeKeyboard extends InputMethodService {
             if (minutes < 0 || lineSeconds < 0 || charMillis < 20)
                 throw new IllegalArgumentException("Use 0 or more minutes/line seconds, and at least 20 milliseconds per character.");
             int startLine = Integer.parseInt(prefs.getString("startLine", "1"));
-            boolean commit = prefs.getBoolean("commit", false);
+            boolean commit = prefs.getBoolean("commit", false) || ImportCompatibility.needsDirectText(prefs.getString("code", CodeSamples.CODE[0]));
             String code = SourceText.fromLine(SourceText.normalize(prefs.getString("code", CodeSamples.CODE[0])), startLine);
-            if (!commit) for (int i = 0; i < code.length(); i++) if (code.charAt(i) > 126)
-                throw new IllegalArgumentException("This file contains Unicode. Enable direct-text compatibility mode and test your remote editor first.");
             return new Config(code, minutes, lineSeconds, charMillis,
                     prefs.getBoolean("repeat", false), prefs.getBoolean("indent", true), commit, prefs.getBoolean("varied", true), prefs.getBoolean("mistakes", false), startLine);
         } catch (NumberFormatException e) { throw new IllegalArgumentException("Enter whole numbers for all timing fields."); }
@@ -422,7 +460,12 @@ public class CodeKeyboard extends InputMethodService {
         });
         cancelSleep=new Button(this);cancelSleep.setText("Cancel sleep");cancelSleep.setVisibility(View.GONE);
         cancelSleep.setOnClickListener(v->stop("Sleep cancelled - session remains stopped"));panel.addView(cancelSleep);
-        flowAction=new Button(this);flowAction.setAllCaps(false);flowAction.setVisibility(View.GONE);
+        switchNow=button(controls,"Switch next",()->{
+            if(active&&flowMode&&!paused&&!flowWaiting&&flowRestEnd==0&&pendingFlowSwitch<0){
+                flowClock.switchLeft=0;switchGraceUsed=90000;updatePanel();
+            }
+        });
+        flowAction=new Button(this);flowAction.setAllCaps(false);flowAction.setVisibility(View.INVISIBLE);
         flowAction.setOnClickListener(v->flowContinue());panel.addView(flowAction);
         Button settings = new Button(this); settings.setText("Code & timing settings"); settings.setAllCaps(false);
         settings.setOnClickListener(view -> { stop("Stopped: settings opened"); startActivity(new Intent(this, TypingActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); });
@@ -497,6 +540,7 @@ public class CodeKeyboard extends InputMethodService {
         handler.post(heartbeat); handler.postDelayed(typeNext, initialDelay); updatePanel();
     }
     private void togglePause() {
+        if(switchPhase!=0){stop("Stopped during app switch; check PC focus before restarting");return;}
         if (!active) return;
         long now = SystemClock.elapsedRealtime();
         if (paused) {
@@ -634,11 +678,11 @@ public class CodeKeyboard extends InputMethodService {
     }
     private boolean keyDown(InputConnection connection,int code,int meta) {
         long now=SystemClock.uptimeMillis();
-        return connection.sendKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_DOWN,code,0,meta));
+        return connection.sendKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_DOWN,code,0,meta,KeyCharacterMap.VIRTUAL_KEYBOARD,0,KeyEvent.FLAG_SOFT_KEYBOARD,android.view.InputDevice.SOURCE_KEYBOARD));
     }
     private boolean keyUp(InputConnection connection,int code) {
         long now=SystemClock.uptimeMillis();
-        return connection.sendKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_UP,code,0,0));
+        return connection.sendKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_UP,code,0,0,KeyCharacterMap.VIRTUAL_KEYBOARD,0,KeyEvent.FLAG_SOFT_KEYBOARD,android.view.InputDevice.SOURCE_KEYBOARD));
     }
     private boolean chord(InputConnection c, int code, int meta) {
         long now = SystemClock.uptimeMillis();
@@ -648,6 +692,7 @@ public class CodeKeyboard extends InputMethodService {
         return body && up;
     }
     private void stop(String reason) {
+        if(!releaseSwitchKeys())reason+=" - check released modifier keys on PC";
         if (!recoverPending()) reason += " • correction interrupted; check the final character";
         sleepAt=0;sleepStage=0;scheduledAt=0;active = false; paused = false; handler.removeCallbacksAndMessages(null); message = reason; updatePanel();
     }
@@ -664,7 +709,9 @@ public class CodeKeyboard extends InputMethodService {
         if(active&&flowMode){
             text="Flow · "+flowTasks.get(flowIndex).name+" · "+(excelMode?"cell "+(excelCell+1)+"/"+excelCells.length():"line "+line);
             text+="\nSession: "+(flowSession.limited()?SessionCountdown.display(flowSession.remaining())+" active time left":"unlimited");
-            if(flowWaiting)text+="\nPrepare a NEW blank "+(excelMode?"Excel sheet with only A1 selected":documentMode?"Word document":"PyCharm file")+" in the current app, then tap Destination ready.";
+            if(flowWaiting)text+=flowTasks.get(flowIndex).initialized
+                ? "\nCheck the PC is in "+(excelMode?"Excel":documentMode?"Word":"PyCharm")+" with this task's existing destination and caret preserved, then tap Destination ready. Switch manually if the shortcut was not forwarded."
+                : "\nPrepare a NEW blank "+(excelMode?"Excel sheet with only A1 selected":documentMode?"Word document":"PyCharm file")+", then tap Destination ready.";
             else if(flowRestEnd!=0)text+="\nOn break · "+Math.max(0,(flowRestEnd-(paused?pausedAt:SystemClock.elapsedRealtime()))/1000)+" seconds left";
             else if(pendingFlowSwitch>=0||flowSwitching)text+="\nSwitching applications · brief settling pause";
             else if(flowReviewStep>=0)text+="\nReviewing · typing position retained";
@@ -672,8 +719,9 @@ public class CodeKeyboard extends InputMethodService {
             else text+="\nSwitch in "+SessionCountdown.display(flowClock.switchLeft)+" · break in "+SessionCountdown.display(flowClock.breakLeft);
             if(paused)text="Paused · "+text;
         }
+        if(switchNow!=null){switchNow.setVisibility(active&&flowMode?View.VISIBLE:View.GONE);switchNow.setEnabled(!paused&&!flowWaiting&&flowRestEnd==0&&pendingFlowSwitch<0&&!workComplete);}
         if(flowAction!=null){
-            flowAction.setVisibility(active&&flowMode&&(flowWaiting||flowRestEnd!=0)?View.VISIBLE:View.GONE);
+            flowAction.setVisibility(active&&flowMode&&(flowWaiting||flowRestEnd!=0)?View.VISIBLE:View.INVISIBLE);
             flowAction.setText(flowWaiting?"Destination ready":"Resume now");flowAction.setEnabled(!paused);
         }
         if(active&&workComplete)text+="\nAll tasks finished - waiting for timer; Stop cancels pending sleep.";

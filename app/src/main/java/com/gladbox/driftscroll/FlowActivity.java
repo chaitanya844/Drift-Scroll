@@ -22,8 +22,8 @@ public class FlowActivity extends Activity {
         super.onCreate(state);prefs=getSharedPreferences("flow",MODE_PRIVATE);
         ScrollView scroll=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setPadding(24,24,24,24);scroll.addView(root);setContentView(scroll);DriftTheme.header(this,root);
         label("Flow mode");
-        label("A folder of code, spreadsheets and Word text. DOCX queues use pinned taskbar shortcuts: PyCharm slot 1, Excel slot 2, Word slot 3. Other queues retain Alt+Tab.");
-        label("Prepare PyCharm with an empty file and Excel with a blank sheet, only A1 selected. Make these the two most recent windows. Start in PyCharm when the queue contains code; otherwise start in Excel. Alt+Tab switches between them. Do not change windows manually during a session.");
+        label("A folder of code, spreadsheets and Word text. Alt+Tab switching only. Before Start, arrange the Windows switcher as PyCharm, Excel, Word, spacedesk, with PyCharm active. Keep one window per app and no extra windows. Flow tracks changes to this order. Reset the order before every new session.");
+        label("Prepare PyCharm with an empty file and Excel with a blank sheet, only A1 selected. Keep one window per app. Start in PyCharm if code exists; otherwise Excel if workbook tasks exist; otherwise Word. For a partial queue, activate that app from the stated initial order before Start. Keep the intended document selected in each app. Do not change windows manually during a session.");
         button("Choose folder",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),61));
         field("Session active minutes · 0 = unlimited","minutes","0");
         check("Sleep PC when timer ends (10-second cancel countdown)","sleepOnTimer",false);
@@ -97,6 +97,7 @@ public class FlowActivity extends Activity {
                         }else if(lower.matches(".*\\.(txt|py|java|c|cpp|h|js|ts|cs|go|rs)$")){
                             SourceText.ImportResult imported;try(InputStream in=getContentResolver().openInputStream(entry.getValue())){imported=SourceText.readForImport(in);}
                             String code=imported.text();
+                            if(ImportCompatibility.needsDirectText(code))preview.append("Unicode direct text enabled: ").append(name).append("\n");
                             if(imported.removed()>0)preview.append("Cleaned ").append(name).append(": removed ").append(imported.removed()).append(" invisible control characters from the imported copy; original unchanged. Review the source before running.\n");
                             tasks.put(new JSONObject().put("name",name).put("excel",false).put("code",code));
                             preview.append("Code · ").append(imported.encoding()).append(imported.guessed()?" (assumed; check text) · ":" · ").append(name).append(" · ").append(SourceText.lines(code)).append(" lines\n");
@@ -104,7 +105,7 @@ public class FlowActivity extends Activity {
                     }catch(Exception e){skipped++;preview.append("Skipped ").append(name).append(": ").append(e.getMessage()).append('\n');}
                 }
                 preview.append("\n").append(tasks.length()).append(" tasks · ").append(skipped).append(" skipped. Queue is frozen when prepared. Subfolders and legacy .doc files are not included.");
-                if(hasDocuments)preview.append("\nWORD QUEUE SETUP: pin PyCharm, Excel, Word in taskbar slots 1, 2, 3. Keep one window per app. Start in PyCharm if code exists; otherwise Word if documents exist; otherwise Excel. Win+1/2/3 will select the destination. Word imports body text only; table cells become separate paragraphs. Images, styles, headers/footers and list numbering are omitted. Review scrolling is disabled in Word.");
+                if(hasDocuments)preview.append("\nALT+TAB SETUP: initial order PyCharm, Excel, Word, spacedesk. Keep one window per app. Flow tracks Tab counts automatically. Word imports body text only; table cells become separate paragraphs. Images, styles, headers/footers and list numbering are omitted. Review scrolling is disabled in Word.");
                 runOnUiThread(()->{if(isDestroyed()||token!=generation)return;queue=tasks;status.setText(preview);prepare.setEnabled(tasks.length()>0);DriftTheme.apply(this,root);});
             }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()&&token==generation)status.setText("Folder could not be read: "+e.getMessage());});}
         },"flow-folder-reader").start();
