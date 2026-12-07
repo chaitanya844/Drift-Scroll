@@ -21,6 +21,7 @@ public final class DriftTheme {
         toggle.setContentDescription("Switch light or dark theme");toggle.setTag("theme-toggle");
         bar.addView(toggle);root.addView(bar,0);
         toggle.setOnClickListener(v->{a.getSharedPreferences("appearance",0).edit().putBoolean("dark",!dark(a)).apply();toggle.setText(dark(a)?"Light mode":"Dark mode");apply(a,root);});
+        ScheduledStop.controls(a,root);
         root.post(()->apply(a,root));
     }
     public static void refresh(Activity a){
@@ -43,6 +44,7 @@ public final class DriftTheme {
             t.setTextColor(ink(c));t.setHintTextColor(dark(c)?0xffa4b6a9:0xff627369);
             if(!Typeface.MONOSPACE.equals(t.getTypeface()))t.setTypeface(Typeface.create(view instanceof Button?"sans-serif-medium":"sans-serif-light",Typeface.NORMAL));
             if(view instanceof Button b){
+                if("scheduled-stop".equals(b.getTag()))b.setText(ScheduledStop.label(c));
                 if("theme-toggle".equals(b.getTag()))b.setText(dark(c)?"Light mode":"Dark mode");
                 b.setAllCaps(false);
                 GradientDrawable bg=new GradientDrawable();bg.setColor("primary".equals(b.getTag())?0xff256b57:surface(c));if("primary".equals(b.getTag()))b.setTextColor(Color.WHITE);bg.setCornerRadius(12*c.getResources().getDisplayMetrics().density);

@@ -76,8 +76,8 @@ public class TypingActivity extends Activity {
         });
         startLine = number(root, "Start from line · first line = 1", "startLine", "1");
         number(root, "Session minutes · 0 = unlimited", "minutes", "10");
-        check(root, "Sleep PC when timer ends (10-second cancel countdown)", "sleepOnTimer", false);
-        text(root, "Windows only: sends Win+R and a fixed PowerShell sleep request through spacedesk. Keep an English keyboard layout. Sleep is not verified; unlimited sessions never trigger it.", 13);
+        check(root, "Sleep hotkey after timer / scheduled stop (PC shortcut required)", "sleepHotkeyEnabled", false);
+        text(root, "Requires the verified Ctrl+Alt+F9 Windows shortcut. Shows a 10-second Cancel countdown. Test in PC Test mode first; do not test after arming Sleep. No command text is sent. The final hotkey is an exception to scheduled stop.", 13);
         number(root, "Base pause between lines · seconds", "lineSeconds", "2");
         number(root, "Base time between characters · milliseconds", "charMillis", "80");
         check(root, "Varied rhythm · bursts and pauses around code blocks", "varied", true);

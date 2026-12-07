@@ -1,6 +1,6 @@
 # Drift Scroll
 
-Current release: **2.4** (versionCode 15). Includes Flow folder queues, DOCX typing, light/dark themes, contextual pacing, practice mode, and optional timed PC sleep.
+Current release: **2.5** (versionCode 16). Includes scheduled stop, optional PC sleep via a one-time Windows hotkey shortcut, tracked Alt+Tab switching, improved file compatibility, Flow queues and DOCX typing.
 
 A small native Android app for hands-free PDF reading. Android 8.0 or newer.
 
@@ -152,3 +152,19 @@ Compatibility checks do not convert arbitrary files, repair corrupted source dat
 This supersedes earlier switching instructions. Flow uses only Alt+Tab; touch targets, reveal gestures, taskbar shortcuts and switching confirmation controls were removed. Prepare the initial Windows order PyCharm, Excel, Word, spacedesk with PyCharm active, one window per app and no extra windows. Keep those windows open even if a task finishes. Reset the order before each new session. Flow groups tasks by code, Excel, Word and tracks the most-recently-used order after every requested switch. The full cycle sends one Tab initially and two subsequently; skipped/completed tasks use recalculated counts. Hold Alt across all Tab presses, then release and settle before typing. New file/sheet destination setup still waits for the user. For partial queues, activate the first participating app from the stated initial order before Start.
 
 Tests cover 300 cycle transitions, skipped tasks and partial queues. Android cannot verify desktop focus or whether spacedesk forwards Alt. Manual switching, extra windows or a dropped shortcut invalidates the tracked order; stop and reset before restarting.
+
+### PC sleep disabled after remote-input failure
+
+Automatic PC sleep is unavailable. The Win+R / Ctrl+A / PowerShell command sequence was removed because spacedesk could forward the command into the active document without opening Run. Saved sleep preferences are ignored and the sleep checkbox is removed from Code, Excel and Flow. Session timers still stop typing; completed tasks stop normally. Use Windows sleep manually until a verified PC-side control channel is implemented. Earlier sleep instructions are obsolete.
+
+### Scheduled stop
+
+Schedule stop at the top of settings applies one shared local-clock deadline to scrolling, code typing, Excel and Flow, including paused sessions, breaks and scheduled starts. Pick 4:00 AM to stop at the next occurrence; the confirmation shows its date. This is a one-time persisted deadline, not a recurring alarm. After expiry, clear or change it before starting again. It stops automation without waiting for a line or file to finish, so inspect the final character if typo recovery was interrupted. It does not sleep the PC. Already dispatched inputs may finish; Android scheduling is not hard real-time. Key releases may still be sent to avoid leaving a modifier held. Other session limits can end work earlier.
+
+### Sleep via one-time Windows shortcut
+
+This supersedes the disabled sleep notice. Run `powershell -File tools/setup-sleep-shortcut.ps1 -Mode Test` once on the PC. It creates a Desktop shortcut bound to Ctrl+Alt+F9 and an on-demand script in LocalAppData/DriftScroll. No companion service, startup process, network listener or typed command is used. Test from the Drift typing panel with Send sleep hotkey: after the 10-second countdown the PC should update `hotkey-test.txt` in that folder. Explorer may take several extra seconds to launch the action. After verifying remote delivery, run the setup script with `-Mode Sleep`. `-Mode Remove` removes the shortcut. The script executes only when the shortcut is invoked.
+
+Enable Sleep hotkey separately in Code, Excel or Flow settings. When the session timer or scheduled-stop deadline expires during an active typing session, all work stops and a cancellable 10-second countdown precedes the final hotkey. This hotkey and necessary key releases are explicit exceptions to scheduled stop. Stop, input closure, lock or disconnect cancel pending sleep. If work ends early with a finite timer/deadline, wait idle until it expires; without a deadline completion simply stops. Scrolling-only sessions do not send this keyboard hotkey. Uncorrected pending typos suppress automatic sleep so the last character can be inspected.
+
+After arming the PC shortcut, Send sleep hotkey is a real sleep action, not a harmless test. The PC script requests Suspend with force=false and wake events enabled. Windows may delay or decline sleep; Android cannot confirm actual sleep. Remote Ctrl+Alt+F9 delivery was verified on the Lenovo/spacedesk setup using the harmless receipt action. Cancellation and real sleep still need user testing. Actual sleep was not invoked during setup. Keep the desktop shortcut in place and avoid assigning the same hotkey to another action.

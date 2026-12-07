@@ -30,9 +30,9 @@ public class ExcelActivity extends Activity {
             public void onItemSelected(android.widget.AdapterView<?> p,android.view.View v,int n,long id){showSheet();}
         });
         field("Session minutes · 0 = unlimited","minutes","0");
-        CheckBox sleep=new CheckBox(this);sleep.setText("Sleep PC when timer ends (10-second cancel countdown)");sleep.setChecked(prefs.getBoolean("sleepOnTimer",false));root.addView(sleep);
-        sleep.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("sleepOnTimer",on).apply());
-        label("Windows only: sends Win+R and a fixed PowerShell sleep request through spacedesk. Keep an English keyboard layout. Sleep is not verified; unlimited sessions never trigger it.");
+        CheckBox sleep=new CheckBox(this);sleep.setText("Sleep hotkey after timer / scheduled stop (PC shortcut required)");sleep.setChecked(prefs.getBoolean("sleepHotkeyEnabled",false));root.addView(sleep);
+        sleep.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("sleepHotkeyEnabled",on).apply());
+        label("Requires verified Ctrl+Alt+F9 Windows shortcut. Includes a 10-second Cancel countdown; the final hotkey is permitted after scheduled stop. Test only while the PC shortcut is in Test mode.");
         field("Base milliseconds per character","charMillis","160");
         field("Base pause between cells (seconds)","lineSeconds","2");
         field("Base milliseconds per arrow movement","navigationMillis","450");

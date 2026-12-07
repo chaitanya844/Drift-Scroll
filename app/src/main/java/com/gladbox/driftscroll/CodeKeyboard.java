@@ -24,42 +24,29 @@ public class CodeKeyboard extends InputMethodService {
     private long sleepAt;
     private int sleepStage;
     private Button cancelSleep;
-    // Fixed command: no imported file contents are ever interpolated or executed.
-    private static final String SLEEP_COMMAND = "powershell.exe -NoProfile -Command \"Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend',$false,$false)\"";
-    private final Runnable sleepTick=new Runnable(){
-        public void run(){
-            if(sleepAt==0)return;
-            if(!connected()){stop("Sleep cancelled: input disconnected or device locked");return;}
-            try{
-                long now=SystemClock.elapsedRealtime();
-                if(now<sleepAt){updatePanel();handler.postDelayed(this,100);return;}
-                InputConnection c=getCurrentInputConnection();
-                if(sleepStage==0){
-                    if(!modifiedKey(c,KeyEvent.KEYCODE_META_LEFT,KeyEvent.KEYCODE_R,KeyEvent.META_META_ON)){
-                        stop("Sleep request failed: Windows shortcut was rejected");return;
-                    }
-                    sleepStage=1;message="Requesting PC sleep - Cancel sleep still available";
-                    updatePanel();handler.postDelayed(this,1000);return;
-                }
-                if(!modifiedKey(c,KeyEvent.KEYCODE_CTRL_LEFT,KeyEvent.KEYCODE_A,KeyEvent.META_CTRL_ON)){
-                    stop("Sleep command input rejected");return;
-                }
-                KeyEvent[] events=keyMap.getEvents(SLEEP_COMMAND.toCharArray());
-                if(events==null){stop("Sleep command unavailable for this keyboard layout");return;}
-                for(KeyEvent event:events)if(!c.sendKeyEvent(event)){stop("Sleep command rejected; inspect the PC Run window");return;}
-                if(!key(c,KeyEvent.KEYCODE_ENTER,0)){stop("Sleep request rejected");return;}
-                sleepAt=0;sleepStage=0;message="PC sleep requested - Windows may delay or decline it";updatePanel();
-            }catch(RuntimeException e){stop("Sleep request failed; check your PC");}
-        }
-    };
-    private void timerFinished(){
-        boolean recovered=recoverPending();
-        boolean shouldSleep=sleepEnabled&&recovered&&connected();
-        stop(recovered?"Session timer complete":"Session timer complete - correction interrupted; inspect the final character");
-        if(shouldSleep){sleepAt=SystemClock.elapsedRealtime()+10000;sleepStage=0;message="Session complete";handler.post(sleepTick);updatePanel();}
+    private SleepHotkey sleepHotkey;
+    private boolean sleepTesting;
+    private InputConnection sleepConnection;
+    private final Runnable sleepTick=new Runnable(){public void run(){
+        if(sleepAt==0)return;
+        if(!connected()||getCurrentInputConnection()!=sleepConnection){stop("Sleep cancelled: connection changed");return;}
+        if(SystemClock.elapsedRealtime()<sleepAt){updatePanel();handler.postDelayed(this,100);return;}
+        sleepStage=1;message="Sending Ctrl+Alt+F9";updatePanel();
+        sleepHotkey=new SleepHotkey(handler,()->connected()&&getCurrentInputConnection()==sleepConnection,ok->{
+            sleepAt=0;sleepStage=0;message=ok?(sleepTesting?"Test hotkey sent. Check the PC test receipt before enabling sleep.":"Sleep hotkey sent - Windows sleep is not verified"):"Sleep hotkey interrupted; check the PC";updatePanel();
+        });
+        sleepHotkey.start(sleepConnection);
+    }};
+    private void finishWithSleep(String reason,boolean clockStop){
+        boolean wasActive=active;
+        boolean recovered=clockStop?!wrongPending:recoverPending();
+        boolean request=wasActive&&sleepEnabled&&recovered&&connected();
+        stop(reason);
+        if(request){sleepConnection=getCurrentInputConnection();sleepTesting=false;sleepAt=SystemClock.elapsedRealtime()+10000;handler.post(sleepTick);updatePanel();}
     }
+    private void timerFinished(){finishWithSleep("Session timer complete",false);}
     private void taskFinished(String reason){
-        boolean hasTime=flowMode?flowSession!=null&&flowSession.limited():deadline!=0;
+        boolean hasTime=(flowMode?flowSession!=null&&flowSession.limited():deadline!=0)||ScheduledStop.deadline(this)>System.currentTimeMillis();
         if(hasTime&&sleepEnabled){
             workComplete=true;flowWaiting=false;flowRestEnd=0;flowReviewStep=-1;
             message=reason+" - waiting for the session timer";handler.removeCallbacks(typeNext);updatePanel();
@@ -71,6 +58,7 @@ public class CodeKeyboard extends InputMethodService {
     private final Runnable scheduledTick=new Runnable(){
         public void run(){
             if(scheduledAt==0)return;
+            if(ScheduledStop.expired(CodeKeyboard.this)){finishWithSleep("Scheduled stop time reached",true);return;}
             if(!connected()){stop("Scheduled start cancelled: input disconnected or device locked");return;}
             if(System.currentTimeMillis()>=scheduledAt){
                 scheduledAt=0;begin(true);return;
@@ -458,6 +446,10 @@ public class CodeKeyboard extends InputMethodService {
             scheduleOptions.setVisibility(View.GONE);
             handler.removeCallbacks(scheduledTick);handler.post(scheduledTick);updatePanel();
         });
+        Button testSleep=button(controls,"Send sleep hotkey",()->{
+            if(active||sleepAt!=0||scheduledAt!=0||!connected())return;
+            sleepTesting=true;sleepConnection=getCurrentInputConnection();sleepAt=SystemClock.elapsedRealtime()+10000;sleepStage=0;handler.post(sleepTick);updatePanel();
+        });
         cancelSleep=new Button(this);cancelSleep.setText("Cancel sleep");cancelSleep.setVisibility(View.GONE);
         cancelSleep.setOnClickListener(v->stop("Sleep cancelled - session remains stopped"));panel.addView(cancelSleep);
         switchNow=button(controls,"Switch next",()->{
@@ -495,6 +487,7 @@ public class CodeKeyboard extends InputMethodService {
     }
     private void begin() { begin(false); }
     private void begin(boolean scheduled) {
+        if(ScheduledStop.expired(this)){stop("Scheduled stop time reached. Clear or change it in settings.");return;}
         if (active || sleepAt!=0) return;
         documentMode=false;workComplete=false;liveSpeed=PaceControls.saved(this);pacePending=false;
         scheduledAt=0;handler.removeCallbacks(scheduledTick);
@@ -502,7 +495,7 @@ public class CodeKeyboard extends InputMethodService {
         if (!connected()) { stop("Activate spacedesk's keyboard input first."); return; }
         flowMode=getSharedPreferences("typing",MODE_PRIVATE).getBoolean("flowMode",false);
         String sleepPrefs=flowMode?"flow":getSharedPreferences("typing",MODE_PRIVATE).getBoolean("excelMode",false)?"excel":"typing";
-        sleepEnabled=getSharedPreferences(sleepPrefs,MODE_PRIVATE).getBoolean("sleepOnTimer",false);
+        sleepEnabled=getSharedPreferences(sleepPrefs,MODE_PRIVATE).getBoolean("sleepHotkeyEnabled",false);
         if(flowMode){
             try{startFlow();}catch(Exception e){stop("Cannot start Flow: "+e.getMessage());return;}
             if(ScrollService.instance!=null)ScrollService.instance.stopSession("Flow typing started");
@@ -560,6 +553,7 @@ public class CodeKeyboard extends InputMethodService {
     }
     private final Runnable heartbeat = new Runnable() {
         @Override public void run() {
+            if(ScheduledStop.expired(CodeKeyboard.this)){finishWithSleep("Scheduled stop time reached",true);return;}
             if (!active) return;
             if (!connected()) { stop("Stopped: spacedesk input disconnected"); return; }
             if (expired()) { timerFinished(); return; }
@@ -569,6 +563,7 @@ public class CodeKeyboard extends InputMethodService {
     private boolean expired() { flowAdvanceClock();return flowMode?flowSession!=null&&flowSession.expired():deadline != 0 && (paused ? pausedAt : SystemClock.elapsedRealtime()) >= deadline; }
     private final Runnable typeNext = new Runnable() {
         @Override public void run() {
+            if(ScheduledStop.expired(CodeKeyboard.this)){finishWithSleep("Scheduled stop time reached",true);return;}
             if (!active || paused) return;
             if (!connected()) { stop("Stopped: spacedesk input disconnected"); return; }
             if (expired()) { timerFinished(); return; }
@@ -653,6 +648,7 @@ public class CodeKeyboard extends InputMethodService {
         handler.postDelayed(typeNext, wait);
     }
     private boolean sendCharacter(InputConnection connection, String text) {
+        if(ScheduledStop.expired(this))return false;
         if (config.commit) return connection.commitText(text, 1);
         KeyEvent[] events = keyMap.getEvents(text.toCharArray());
         if (events == null) return false;
@@ -661,6 +657,7 @@ public class CodeKeyboard extends InputMethodService {
     }
     private boolean recoverPending() {
         if (!wrongPending) return true;
+        if(ScheduledStop.expired(this)){wrongPending=false;correctionConnection=null;return false;}
         boolean recovered = false;
         try {
             if (connected() && getCurrentInputConnection() == correctionConnection)
@@ -671,12 +668,14 @@ public class CodeKeyboard extends InputMethodService {
         return recovered;
     }
     private boolean key(InputConnection connection, int code, int meta) {
+        if(ScheduledStop.expired(this))return false;
         long now = SystemClock.uptimeMillis();
         boolean down = connection.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_SOFT_KEYBOARD, android.view.InputDevice.SOURCE_KEYBOARD));
         boolean up = connection.sendKeyEvent(new KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_SOFT_KEYBOARD, android.view.InputDevice.SOURCE_KEYBOARD));
         return down && up;
     }
     private boolean keyDown(InputConnection connection,int code,int meta) {
+        if(ScheduledStop.expired(this))return false;
         long now=SystemClock.uptimeMillis();
         return connection.sendKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_DOWN,code,0,meta,KeyCharacterMap.VIRTUAL_KEYBOARD,0,KeyEvent.FLAG_SOFT_KEYBOARD,android.view.InputDevice.SOURCE_KEYBOARD));
     }
@@ -692,6 +691,7 @@ public class CodeKeyboard extends InputMethodService {
         return body && up;
     }
     private void stop(String reason) {
+        if(sleepHotkey!=null)sleepHotkey.cancel();
         if(!releaseSwitchKeys())reason+=" - check released modifier keys on PC";
         if (!recoverPending()) reason += " • correction interrupted; check the final character";
         sleepAt=0;sleepStage=0;scheduledAt=0;active = false; paused = false; handler.removeCallbacksAndMessages(null); message = reason; updatePanel();
@@ -725,13 +725,14 @@ public class CodeKeyboard extends InputMethodService {
             flowAction.setText(flowWaiting?"Destination ready":"Resume now");flowAction.setEnabled(!paused);
         }
         if(active&&workComplete)text+="\nAll tasks finished - waiting for timer; Stop cancels pending sleep.";
-        if(sleepAt!=0)text=sleepStage==0?"Session timer complete\nPC sleeping in "+Math.max(0,(sleepAt-SystemClock.elapsedRealtime()+999)/1000)+" seconds":message;
+        if(sleepAt!=0)text=sleepStage==0?(sleepTesting?"Ctrl+Alt+F9 in (may sleep PC) ":"Session ended\nSleep hotkey in ")+Math.max(0,(sleepAt-SystemClock.elapsedRealtime()+999)/1000)+" seconds":message;
         if(cancelSleep!=null)cancelSleep.setVisibility(sleepAt!=0?View.VISIBLE:View.GONE);
         if(scheduledAt!=0){
             long seconds=Math.max(0,(scheduledAt-System.currentTimeMillis()+999)/1000);
             text="Scheduled "+android.text.format.DateFormat.format("EEE HH:mm",scheduledAt)+" - starts in "+seconds+" seconds. Stop cancels.";
         }
         if(scheduleButton!=null)scheduleButton.setEnabled(!active && sleepAt==0 && inputReady);
+        if(ScheduledStop.deadline(this)>0)text+="\n"+ScheduledStop.label(this);
         status.setText(text); start.setEnabled(!active && sleepAt==0 && scheduledAt==0 && inputReady); pause.setEnabled(active); pause.setText(paused ? "Resume" : "Pause");
     }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }

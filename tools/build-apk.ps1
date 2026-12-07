@@ -14,7 +14,7 @@ $manifest.manifest.SetAttribute('package', 'com.gladbox.driftscroll')
 $manifest.Save("$output/AndroidManifest.xml")
 & "$buildTools/aapt2.exe" compile --dir "$projectRoot/app/src/main/res" -o "$output/resources.zip"
 Assert-Exit 'Resource compilation'
-& "$buildTools/aapt2.exe" link -o "$output/unsigned.apk" -I $androidJar --manifest "$output/AndroidManifest.xml" --java "$output/generated" --min-sdk-version 26 --target-sdk-version 36 --version-code 15 --version-name 2.4 "$output/resources.zip"
+& "$buildTools/aapt2.exe" link -o "$output/unsigned.apk" -I $androidJar --manifest "$output/AndroidManifest.xml" --java "$output/generated" --min-sdk-version 26 --target-sdk-version 36 --version-code 16 --version-name 2.5 "$output/resources.zip"
 Assert-Exit 'Resource linking'
 $sourceFiles = @(Get-ChildItem "$projectRoot/app/src/main/java", "$output/generated" -Recurse -Filter '*.java' | ForEach-Object FullName)
 & javac --release 17 -encoding UTF-8 -classpath $androidJar -d "$output/classes" @sourceFiles

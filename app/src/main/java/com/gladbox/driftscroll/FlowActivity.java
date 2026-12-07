@@ -26,8 +26,8 @@ public class FlowActivity extends Activity {
         label("Prepare PyCharm with an empty file and Excel with a blank sheet, only A1 selected. Keep one window per app. Start in PyCharm if code exists; otherwise Excel if workbook tasks exist; otherwise Word. For a partial queue, activate that app from the stated initial order before Start. Keep the intended document selected in each app. Do not change windows manually during a session.");
         button("Choose folder",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),61));
         field("Session active minutes · 0 = unlimited","minutes","0");
-        check("Sleep PC when timer ends (10-second cancel countdown)","sleepOnTimer",false);
-        label("Sleep is Windows-only via spacedesk: the app sends Win+R and a fixed PowerShell sleep request. It cannot verify the Run window or PC sleep. Keep an English keyboard layout. Off by default; untick to only stop typing. The session timer excludes breaks, pauses and destination setup.");
+        check("Sleep hotkey after timer / scheduled stop (PC shortcut required)", "sleepHotkeyEnabled", false);
+        label("Requires verified Ctrl+Alt+F9 PC shortcut. Includes a 10-second Cancel countdown and a final hotkey exception to scheduled stop. Test in PC Test mode before arming Sleep; do not test afterward.");
         label("Session mood");
         Spinner mood=new Spinner(this);mood.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,FlowStyle.MOODS));
         mood.setSelection(Math.max(0,Math.min(2,prefs.getInt("mood",1))));root.addView(mood);

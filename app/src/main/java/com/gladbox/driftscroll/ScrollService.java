@@ -83,6 +83,7 @@ public class ScrollService extends AccessibilityService {
     }
 
     public boolean startSession(int min, int max, int minutes) {
+        if(ScheduledStop.expired(this)){stopSession("Scheduled stop time reached. Clear or change it in settings.");return false;}
         ScrollPlan.validate(min, max, minutes);
         stopSession("Ready when you are");
         minSeconds = min; maxSeconds = max;
@@ -104,6 +105,7 @@ public class ScrollService extends AccessibilityService {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!running) return;
+            if(ScheduledStop.expired(ScrollService.this)){stopSession("Scheduled stop time reached");return;}
             if (!screenUsable()) { stopSession("Stopped: screen locked"); return; }
             long left = remainingSeconds();
             if (left == 0) { stopSession("Session complete"); return; }
@@ -116,6 +118,7 @@ public class ScrollService extends AccessibilityService {
 
     private final Runnable performSwipe = new Runnable() {
         @Override public void run() {
+            if(ScheduledStop.expired(ScrollService.this)){stopSession("Scheduled stop time reached");return;}
             if (!running || paused) return;
             if (!screenUsable() || remainingSeconds() == 0) { stopSession("Session ended"); return; }
             if (ownAppVisible) { handler.postDelayed(this, 500); return; }
